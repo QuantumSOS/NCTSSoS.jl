@@ -9,7 +9,6 @@ export Optimizer, SOSOptimizer
 
 const U = MOI.Utilities
 const MAX_INPUT_BYTES = 256 * 1024 * 1024
-const ENGINES = ("ipm",)
 const DEFAULTS = Dict{String,Any}(
     "engine" => "ipm",
     "chordal_decomposition" => false,
@@ -132,15 +131,10 @@ mutable struct Optimizer <: MOI.AbstractOptimizer
     cached_ax::Union{Nothing,Tuple{Any,Vector{Float64}}}
     termination::MOI.TerminationStatusCode
     raw_status::String
-    variables::Vector{MOI.VariableIndex}
     var_index::Dict{MOI.VariableIndex,Int}
     dual_maps::Dict{Any,ConstraintMap}
-    rhs::Vector{Float64}
     elapsed::Float64
 end
-
-default_max_iterations(_) = DEFAULTS["max_iterations"]
-default_block_schur(_) = true
 
 """
     Optimizer(; library_path="", engine="ipm")
@@ -157,12 +151,7 @@ solve downloads the prebuilt platform binary lazily via `Artifacts.toml`.
 function Optimizer(; library_path::AbstractString="", engine::AbstractString="ipm")
     options = copy(DEFAULTS)
     options["library_path"] = String(library_path)
-    engine in ENGINES || throw(ArgumentError("invalid engine: $engine"))
-    options["engine"] = String(engine)
-    options["block_schur"] = default_block_schur(engine)
-    options["max_iterations"] = default_max_iterations(engine)
-    options["_explicit_max_iterations"] = false
-    options["_explicit_block_schur"] = false
+    engine == "ipm" || throw(ArgumentError("invalid engine: $engine"))
     return Optimizer(
         nothing,
         empty_metadata(),
@@ -172,10 +161,8 @@ function Optimizer(; library_path::AbstractString="", engine::AbstractString="ip
         nothing,
         MOI.OPTIMIZE_NOT_CALLED,
         "Optimize not called",
-        MOI.VariableIndex[],
         Dict{MOI.VariableIndex,Int}(),
         Dict{Any,ConstraintMap}(),
-        Float64[],
         0.0,
     )
 end
@@ -211,10 +198,8 @@ MOI.is_empty(o::Optimizer) =
 function MOI.empty!(o::Optimizer)
     o.canonical = nothing
     o.meta = empty_metadata()
-    empty!(o.variables)
     empty!(o.var_index)
     empty!(o.dual_maps)
-    empty!(o.rhs)
     clear_result!(o)
     return
 end
@@ -276,17 +261,14 @@ function MOI.set(o::Optimizer, a::MOI.RawOptimizerAttribute, v)
     haskey(DEFAULTS, a.name) || throw(MOI.UnsupportedAttribute(a))
     name = a.name
     valid = if name == "engine"
-        v isa AbstractString && v in ENGINES
+        v isa AbstractString && v == "ipm"
     elseif name in ("chordal_decomposition", "block_schur")
         v isa Bool
     elseif name == "library_path"
         v isa AbstractString
-    elseif name == "num_threads"
-        v isa Integer && !(v isa Bool) && 0 < v <= typemax(Int) &&
-            (o.options["engine"] == "ipm" || v == 1)
     elseif name == "block_schur_bytes"
         isnothing(v) || (v isa Integer && !(v isa Bool) && 0 < v <= typemax(Int))
-    elseif name == "max_iterations"
+    elseif name in ("max_iterations", "num_threads")
         v isa Integer && !(v isa Bool) && 0 < v <= typemax(Int)
     elseif name == "seconds"
         isnothing(v) || (v isa Real && !(v isa Bool) && isfinite(v) && v >= 0)
@@ -294,22 +276,10 @@ function MOI.set(o::Optimizer, a::MOI.RawOptimizerAttribute, v)
         v isa Real && !(v isa Bool) && isfinite(v) && v > 0 && (name != "tolerance" || v < 1)
     end
     valid || throw(ArgumentError("invalid $name: $v"))
-    if (name == "chordal_decomposition" && v) ||
-       (name == "engine" && o.options["chordal_decomposition"])
+    if name == "chordal_decomposition" && v
         throw(ArgumentError("chordal_decomposition is not supported by hermiferro's native IPM engine"))
     end
-    if name == "block_schur" && v && o.options["engine"] != "ipm"
-        throw(ArgumentError("block_schur requires the ipm engine"))
-    end
-    if name == "engine" && v != "ipm" && o.options["_explicit_block_schur"] && o.options["block_schur"]
-        throw(ArgumentError("block_schur requires the ipm engine"))
-    end
-    if name == "engine" && v != "ipm" && o.options["num_threads"] != 1
-        throw(ArgumentError("num_threads > 1 requires the ipm engine"))
-    end
-    if (name == "block_schur_bytes" && !isnothing(v) &&
-        (o.options["engine"] != "ipm" || !o.options["block_schur"])) ||
-       (name == "engine" && v != "ipm" && !isnothing(o.options["block_schur_bytes"])) ||
+    if (name == "block_schur_bytes" && !isnothing(v) && !o.options["block_schur"]) ||
        (name == "block_schur" && !v && !isnothing(o.options["block_schur_bytes"]))
         throw(ArgumentError("block_schur_bytes requires the ipm engine with block_schur"))
     end
@@ -335,18 +305,7 @@ function MOI.set(o::Optimizer, a::MOI.RawOptimizerAttribute, v)
             throw(ArgumentError("$name must be representable as a valid Float64 limit"))
         converted
     end
-    if name == "engine" && normalized != o.options[name]
-        clear_result!(o)
-        if !o.options["_explicit_max_iterations"]
-            o.options["max_iterations"] = default_max_iterations(normalized)
-        end
-        if !o.options["_explicit_block_schur"]
-            o.options["block_schur"] = default_block_schur(normalized)
-        end
-    end
     o.options[name] = normalized
-    name == "max_iterations" && (o.options["_explicit_max_iterations"] = true)
-    name == "block_schur" && (o.options["_explicit_block_schur"] = true)
     return
 end
 
@@ -366,17 +325,7 @@ function MOI.get(o::Optimizer, ::MOI.NumberOfConstraints{F,S}) where {F,S}
     raw = get(o.meta.constraint_indices, (F, S), nothing)
     return isnothing(raw) ? 0 : length(raw)
 end
-function ensure_var_index!(o::Optimizer)
-    if length(o.var_index) != length(o.variables)
-        empty!(o.var_index)
-        sizehint!(o.var_index, length(o.variables))
-        for (i, var) in enumerate(o.variables)
-            o.var_index[var] = i
-        end
-    end
-    return o.var_index
-end
-MOI.is_valid(o::Optimizer, v::MOI.VariableIndex) = haskey(ensure_var_index!(o), v)
+MOI.is_valid(o::Optimizer, v::MOI.VariableIndex) = haskey(o.var_index, v)
 MOI.is_valid(o::Optimizer, ci::MOI.ConstraintIndex) = haskey(o.dual_maps, ci)
 function MOI.get(o::Optimizer, ::MOI.VariableName, v::MOI.VariableIndex)
     MOI.is_valid(o, v) || throw(MOI.InvalidIndex(v))
@@ -903,23 +852,6 @@ function canonical_to_dict(cm::CanonicalModel)
     return data
 end
 
-function canonicalize(o::Optimizer)
-    isnothing(o.canonical) && throw(ArgumentError("optimizer model is empty"))
-    cm = o.canonical
-    legacy_maps = Dict{Any,Tuple{Vector{Int},Vector{Float64}}}(
-        ci => (m.rows, m.factors) for (ci, m) in cm.dual_maps
-    )
-    return canonical_to_dict(cm), cm.variables, legacy_maps
-end
-
-function canonicalize(source::MOI.ModelLike)
-    cm, _, _, _, _ = canonicalize_model(source)
-    legacy_maps = Dict{Any,Tuple{Vector{Int},Vector{Float64}}}(
-        ci => (m.rows, m.factors) for (ci, m) in cm.dual_maps
-    )
-    return canonical_to_dict(cm), cm.variables, legacy_maps
-end
-
 function MOI.copy_to(o::Optimizer, source::MOI.ModelLike)
     MOI.empty!(o)
     for (F, S) in MOI.get(source, MOI.ListOfConstraintTypesPresent())
@@ -954,10 +886,8 @@ function MOI.copy_to(o::Optimizer, source::MOI.ModelLike)
 
     o.canonical = cm
     o.meta = ModelMetadata(name, raw_vars, var_names, con_names, constraint_types, con_indices)
-    o.variables = cm.variables
     o.var_index = columns
     o.dual_maps = cm.dual_maps
-    o.rhs = cm.b
 
     index_map = U.IndexMap()
     for v in raw_vars
@@ -1196,36 +1126,6 @@ function call_library_binary(
     end
 end
 
-function call_library_binary(
-    data::Dict,
-    settings::String,
-    o::Optimizer;
-    hermitian_psd::Bool=false,
-    soc::Bool=false,
-)
-    a_dict = data["A"]
-    shape = a_dict["shape"]::Vector{Int}
-    cm = CanonicalModel(
-        shape[1],
-        shape[2],
-        a_dict["row"]::Vector{Int},
-        a_dict["col"]::Vector{Int},
-        a_dict["value"]::Vector{Float64},
-        data["b"]::Vector{Float64},
-        data["c"]::Vector{Float64},
-        data["blocks"]::Vector{Int},
-        get(data, "hermitian_blocks", Int[])::Vector{Int},
-        get(data, "soc_blocks", Int[])::Vector{Int},
-        data["zero_rows"]::Int,
-        Float64(data["objective_offset"]),
-        Int8(data["source_objective_sign"]),
-        MOI.MIN_SENSE,
-        MOI.VariableIndex[],
-        Dict{Any,ConstraintMap}(),
-    )
-    return call_library_binary(cm, settings, o; hermitian_psd, soc)
-end
-
 function call_library(
     problem::String,
     settings::String,
@@ -1279,16 +1179,14 @@ function MOI.optimize!(o::Optimizer)
         isnothing(o.canonical) && throw(ArgumentError("cannot optimize an empty model"))
         cm = o.canonical
         settings = Dict{String,Any}(
-            k => o.options[k] for k in ("engine", "tolerance", "max_iterations", "seconds")
+            k => o.options[k] for k in (
+                "engine", "tolerance", "max_iterations", "seconds", "chordal_decomposition", "block_schur",
+            )
         )
-        if o.options["engine"] == "ipm"
-            settings["chordal_decomposition"] = o.options["chordal_decomposition"]
-            settings["block_schur"] = o.options["block_schur"]
-            settings["verbose"] = !o.silent
-            o.options["num_threads"] > 1 && (settings["num_threads"] = o.options["num_threads"])
-            !isnothing(o.options["block_schur_bytes"]) &&
-                (settings["block_schur_bytes"] = o.options["block_schur_bytes"])
-        end
+        settings["verbose"] = !o.silent
+        o.options["num_threads"] > 1 && (settings["num_threads"] = o.options["num_threads"])
+        !isnothing(o.options["block_schur_bytes"]) &&
+            (settings["block_schur_bytes"] = o.options["block_schur_bytes"])
         # MOI's nothing disables the limit. The Rust settings schema requires
         # a positive finite number, so use its largest Float64 value.
         isnothing(settings["seconds"]) && (settings["seconds"] = floatmax(Float64))
@@ -1397,14 +1295,10 @@ function require_solution_side(o, a, side)
     return
 end
 
-function variable_column(o::Optimizer, v::MOI.VariableIndex)
-    return ensure_var_index!(o)[v]
-end
-
 function MOI.get(o::Optimizer, a::MOI.VariablePrimal, v::MOI.VariableIndex)
     require_solution_side(o, a, :primal)
     MOI.is_valid(o, v) || throw(MOI.InvalidIndex(v))
-    return o.result["x"][variable_column(o, v)]
+    return o.result["x"][o.var_index[v]]
 end
 
 function evaluated_ax(o::Optimizer)
@@ -1479,10 +1373,9 @@ end
 function MOI.get(o::Optimizer, a::MOI.DualObjectiveValue)
     require_solution_side(o, a, :dual)
     cm = o.canonical
-    sign = (!isnothing(cm) && cm.sense == MOI.MAX_SENSE) ? -1.0 : 1.0
+    sign = Float64(cm.source_objective_sign)
     if get(o.result, "solution_kind", "point") == "primal_infeasibility_certificate"
-        rhs = (!isnothing(cm) && length(cm.b) == length(o.result["z"])) ? cm.b : o.rhs
-        return sign * -dot(rhs, o.result["z"])
+        return sign * -dot(cm.b, o.result["z"])
     end
     return sign * o.result["internal_errors"]["dual_objective"]
 end

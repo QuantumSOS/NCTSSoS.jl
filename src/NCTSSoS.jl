@@ -137,7 +137,9 @@ include("sympleq/SympleQ.jl")
 include("optimization/fermionic_irreps.jl")
 include("optimization/fermionic_spin.jl")
 include("optimization/sos.jl")
+include("optimization/sos_native.jl")
 include("optimization/interface.jl")
+include("hermiferro/Hermiferro.jl")
 include("optimization/continuous_symmetry.jl")
 include("optimization/physics_sparsity.jl")
 include("optimization/continuous_reduction.jl")
@@ -182,6 +184,7 @@ export pauli_chain_strengthened_relaxation, pauli_chain_stationarity_operators
 
 # Solver Interface
 export cs_nctssos, cs_nctssos_higher, build_jump_model, reconstruct, gns_reconstruct, GNSResult
+export sos_moments, Hermiferro
 export add_pauli_invariant_soc!, separate_pauli_invariant_socs!, pauli_invariant_soc_nctssos
 export FlatnessResult, test_flatness, flat_extend
 export RobustnessReport, robustness_report

@@ -449,7 +449,7 @@ function _cs_nctssos_symmetry(pop::OptimizationProblem, config::SolverConfig, sy
             result.n_unique_moment_matrix_elements; symmetry=_finite_check_report(symmetry, result.symmetry))
     end
     _check_continuous_route_support(pop, symmetry)
-    (formulation === :moment_variables && representation === :real && orphan_policy === :error) || throw(ArgumentError(
+    (formulation === :moment_variables && representation in (:auto, :real) && orphan_policy === :error) || throw(ArgumentError(
         "The continuous symmetry engine builds its own exact real section and does not accept " *
         "`formulation`, `representation`, or `orphan_policy`; leave them at their defaults."
     ))

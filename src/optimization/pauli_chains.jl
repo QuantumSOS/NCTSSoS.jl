@@ -690,7 +690,7 @@ function pauli_translation_invariant_nctssos(
     dualize::Bool=false,
     silent::Bool=true,
     formulation::Symbol=:moment_variables,
-    representation::Symbol=:real,
+    representation::Symbol=:auto,
     orphan_policy::Symbol=:error,
     kwargs...,
 ) where {T<:Unsigned,C<:Number,P<:Polynomial{PauliAlgebra,T,C}}

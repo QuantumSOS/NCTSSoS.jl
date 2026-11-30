@@ -37,3 +37,25 @@ interior-point methods like Mosek and Clarabel.
 using COSMO
 SolverConfig(optimizer=COSMO.Optimizer) # using COSMO as the optimizer
 ```
+
+## [Hermiferro](@id hermiferro)
+[hermiferro](https://github.com/GiggleLiu/hermiferro-rs) is an open-source,
+pure-Rust homogeneous self-dual interior-point solver built directly for real
+symmetric, complex Hermitian positive semidefinite, and second-order cone
+relaxations. It is bundled as the `NCTSSoS.Hermiferro` submodule via a lazy
+artifact (`Artifacts.toml`) that downloads a prebuilt ~2 MiB shared library on
+first solve, requiring no Rust toolchain.
+
+When `NCTSSoS.Hermiferro.SOSOptimizer` or `NCTSSoS.Hermiferro.Optimizer` is
+passed to `cs_nctssos`, `NCTSSoS` automatically detects native
+`HermitianPSDCone` support (`representation=:auto`) and avoids realifying
+`d × d` Hermitian blocks into `2d × 2d` real symmetric blocks.
+
+```julia
+using NCTSSoS
+SolverConfig(optimizer=Hermiferro.SOSOptimizer, order=2)
+```
+
+For local development against a custom-built `libhermiferro` shared library,
+set `ENV["HERMIFERRO_LIBRARY"] = "/path/to/libhermiferro.dylib"` (or `.so` /
+`.dll`) or pass `library_path=...` to `Hermiferro.SOSOptimizer`.

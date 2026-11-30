@@ -28,4 +28,5 @@ using Test
     include("gns.jl")
     include("gns_pipeline.jl")
     include("dualization.jl")
+    include("hermiferro.jl")
 end

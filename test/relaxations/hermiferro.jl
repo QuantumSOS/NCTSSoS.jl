@@ -27,8 +27,9 @@ using LazyArtifacts: Artifacts, artifact_hash
         @test !NCTSSoS._supports_native_hermitian(SOLVER)
 
         sos_opt = Hermiferro.SOSOptimizer()
-        @test MOI.get(sos_opt, MOI.RawOptimizerAttribute("tolerance")) == 5e-11
+        @test MOI.get(sos_opt, MOI.RawOptimizerAttribute("tolerance")) == 1e-9
         @test MOI.get(sos_opt, MOI.RawOptimizerAttribute("block_schur")) === true
+        @test MOI.get(sos_opt, MOI.NumberOfThreads()) == max(1, div(Sys.CPU_THREADS, 2))
 
         # Zero time limit returns TIME_LIMIT without touching a missing library path.
         m = Model(() -> Hermiferro.Optimizer(; library_path="/nonexistent/libhermiferro.so"))
@@ -141,6 +142,24 @@ using LazyArtifacts: Artifacts, artifact_hash
         theta = PauliAntiunitary([1, 0, 0], [1, 0, 0])
         combined = pauli_invariant_soc_nctssos(pop, cfg; theta, max_rounds=1, batch_size=1)
         @test combined.objective ≈ -sqrt(15) atol = 1e-8
+    end
+
+    @testset "Order-3 I_3322 Bell inequality with Hermiferro.SOSOptimizer" begin
+        reg, (x, y) = create_projector_variables([("x", 1:3), ("y", 1:3)])
+        f = 1.0 * x[1] * (y[1] + y[2] + y[3]) +
+            x[2] * (y[1] + y[2] - y[3]) +
+            x[3] * (y[1] - y[2]) -
+            x[1] - 2.0 * y[1] - y[2]
+        pop = polyopt(-f, reg)
+        cfg = SolverConfig(
+            optimizer=Hermiferro.SOSOptimizer,
+            order=3,
+            cs_algo=NoElimination(),
+            ts_algo=NoElimination(),
+        )
+        res = cs_nctssos(pop, cfg)
+        @test termination_status(res.model) == MOI.OPTIMAL
+        @test res.objective ≈ -0.25087575215587177 atol = 1e-6
     end
 end
 

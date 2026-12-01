@@ -171,14 +171,16 @@ end
     SOSOptimizer(; library_path="")
 
 Create an optimizer for NCTSSoS moment relaxations. Uses hermiferro's native
-HSD-IPM with block-Schur enabled, tolerance `5e-11`, and a limit of 200
-iterations. Pass `SOSOptimizer` directly as the optimizer factory.
+HSD-IPM with block-Schur enabled, tolerance `1e-9`,
+`max(1, div(Sys.CPU_THREADS, 2))` CPU threads, and a limit of 200 iterations.
+Pass `SOSOptimizer` directly as the optimizer factory.
 """
 function SOSOptimizer(; library_path::AbstractString="")
     optimizer = Optimizer(; library_path, engine="ipm")
     MOI.set(optimizer, MOI.RawOptimizerAttribute("block_schur"), true)
-    MOI.set(optimizer, MOI.RawOptimizerAttribute("tolerance"), 5e-11)
+    MOI.set(optimizer, MOI.RawOptimizerAttribute("tolerance"), 1e-9)
     MOI.set(optimizer, MOI.RawOptimizerAttribute("max_iterations"), 200)
+    MOI.set(optimizer, MOI.NumberOfThreads(), max(1, div(Sys.CPU_THREADS, 2)))
     return optimizer
 end
 
@@ -240,7 +242,7 @@ MOI.supports(::Optimizer, ::MOI.NumberOfThreads) = true
 MOI.supports(::Optimizer, a::MOI.RawOptimizerAttribute) = haskey(DEFAULTS, a.name)
 
 MOI.get(::Optimizer, ::MOI.SolverName) = "hermiferro (native IPM)"
-MOI.get(::Optimizer, ::MOI.SolverVersion) = "0.1.1 (Binary ABI v2 / JSON ABI 1)"
+MOI.get(::Optimizer, ::MOI.SolverVersion) = "0.1.2 (Binary ABI v2 / JSON ABI 1)"
 MOI.get(o::Optimizer, ::MOI.Silent) = o.silent
 MOI.set(o::Optimizer, ::MOI.Silent, v::Bool) = (o.silent = v; nothing)
 MOI.get(o::Optimizer, ::MOI.TimeLimitSec) = o.options["seconds"]

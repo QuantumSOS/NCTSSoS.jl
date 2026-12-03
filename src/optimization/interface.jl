@@ -271,21 +271,49 @@ warns with all three solver statuses; `model` retains the solver state.
 
 Throws an error if the solver fails (infeasible, unbounded, numerical error).
 """
+function _supports_native_hermitian(optimizer)
+    try
+        opt = MOI.instantiate(optimizer; with_bridge_type=nothing)
+        return MOI.supports_constraint(
+            opt,
+            MOI.VectorOfVariables,
+            MOI.HermitianPositiveSemidefiniteConeTriangle,
+        )
+    catch
+        return false
+    end
+end
+
+sos_moments(res::PolyOptResult; result_index::Int=1) = sos_moments(res.model; result_index)
+
 function solve_sdp(
     moment_problem,
     optimizer;
     dualize::Bool=true,
     silent::Bool=true,
     formulation::Symbol=:moment_variables,
-    representation::Symbol=:real,
+    representation::Symbol=:auto,
     orphan_policy::Symbol=:error,
 )
+    representation in (:auto, :real, :complex) || throw(
+        ArgumentError("Unsupported representation $(repr(representation)); expected :auto, :real, or :complex"),
+    )
     if dualize
-        if formulation != :moment_variables || representation != :real || orphan_policy != :error
-            throw(ArgumentError("Moment lowering options apply only with dualize=false; SOS relowering is deferred."))
+        if formulation != :moment_variables || orphan_policy != :error
+            throw(ArgumentError("Moment lowering options `formulation` and `orphan_policy` apply only with dualize=false."))
         end
 
-        sos_problem = sos_dualize(moment_problem)
+        sos_problem = if moment_problem isa MomentProblem
+            eff_rep = representation === :auto ?
+                (_supports_native_hermitian(optimizer) ? :complex : :real) :
+                representation
+            sos_dualize(moment_problem; representation=eff_rep)
+        else
+            representation === :complex && throw(
+                ArgumentError("State moment SOS dualization does not support representation=:complex."),
+            )
+            sos_dualize(moment_problem)
+        end
         set_optimizer(sos_problem.model, optimizer)
         silent && set_silent(sos_problem.model)
         optimize!(sos_problem.model)
@@ -298,16 +326,21 @@ function solve_sdp(
         )
     else
         result = if moment_problem isa MomentProblem
+            eff_rep = if representation === :auto
+                formulation == :psd_blocks ? :complex : :real
+            else
+                representation
+            end
             solve_moment_problem(
                 moment_problem,
                 optimizer;
                 silent=silent,
                 formulation=formulation,
-                representation=representation,
+                representation=eff_rep,
                 orphan_policy=orphan_policy,
             )
         else
-            if formulation != :moment_variables || representation != :real || orphan_policy != :error
+            if formulation != :moment_variables || representation === :complex || orphan_policy != :error
                 throw(ArgumentError("State moment lowering does not support formulation/representation options."))
             end
             solve_moment_problem(moment_problem, optimizer; silent=silent)
@@ -560,7 +593,7 @@ function cs_nctssos(
     solver_config::SolverConfig;
     dualize::Bool=true,
     formulation::Symbol=:moment_variables,
-    representation::Symbol=:real,
+    representation::Symbol=:auto,
     orphan_policy::Symbol=:error,
     physics=nothing,
 ) where {A<:AlgebraType, P, OP<:OptimizationProblem{A,P}}
@@ -643,7 +676,7 @@ function cs_nctssos_higher(
     solver_config::SolverConfig;
     dualize::Bool=true,
     formulation::Symbol=:moment_variables,
-    representation::Symbol=:real,
+    representation::Symbol=:auto,
     orphan_policy::Symbol=:error,
 ) where {A<:AlgebraType, P, OP<:OptimizationProblem{A,P}}
     isnothing(solver_config.moment_basis) ||
@@ -724,7 +757,7 @@ function cs_nctssos(
     solver_config::SolverConfig;
     dualize::Bool=true,
     formulation::Symbol=:moment_variables,
-    representation::Symbol=:real,
+    representation::Symbol=:auto,
     orphan_policy::Symbol=:error,
 ) where {A<:AlgebraType,T<:Integer,ST<:StateType,C<:Number,P<:NCStatePolynomial{C,ST,A,T}}
     isnothing(solver_config.symmetry) || throw(ArgumentError(

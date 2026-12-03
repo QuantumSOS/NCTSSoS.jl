@@ -1,0 +1,42 @@
+# Auto-generated for hermiferro v0.1.5 by tools/generate_artifacts_toml.py
+
+[[hermiferro]]
+arch = "aarch64"
+os = "macos"
+git-tree-sha1 = "df6e224ee6fe5aa1834ab0276c3be3cd84ec7766"
+lazy = true
+
+    [[hermiferro.download]]
+    sha256 = "67b4c34c4fdf955a694661e9d6e97c8fe5039734a682beafbc9b23f256ea70c6"
+    url = "https://github.com/GiggleLiu/hermiferro-rs/releases/download/v0.1.5/hermiferro-v0.1.5-aarch64-apple-darwin.tar.gz"
+
+[[hermiferro]]
+arch = "x86_64"
+os = "macos"
+git-tree-sha1 = "a8b32f67e6809d38a78a3592daaf2d9474318160"
+lazy = true
+
+    [[hermiferro.download]]
+    sha256 = "5db8d22c8a70bf3ea27cdad30faaae13879343812f993a2fd6d4dd681ae87df8"
+    url = "https://github.com/GiggleLiu/hermiferro-rs/releases/download/v0.1.5/hermiferro-v0.1.5-x86_64-apple-darwin.tar.gz"
+
+[[hermiferro]]
+arch = "x86_64"
+libc = "glibc"
+os = "linux"
+git-tree-sha1 = "3f0f9a44d10e96fdf5e79aae040b5f99dc1baa03"
+lazy = true
+
+    [[hermiferro.download]]
+    sha256 = "2a041a24e10de90bd49f95ca1272c074f60dda8d734575f3aeb7db092ec22776"
+    url = "https://github.com/GiggleLiu/hermiferro-rs/releases/download/v0.1.5/hermiferro-v0.1.5-x86_64-unknown-linux-gnu.tar.gz"
+
+[[hermiferro]]
+arch = "x86_64"
+os = "windows"
+git-tree-sha1 = "88625b4635705ccb0746f934b4ea87d832449408"
+lazy = true
+
+    [[hermiferro.download]]
+    sha256 = "169d13a0712a0ec767ce78ffdae4971a5fb2e3e4ea1e88eea66871ff9264bf58"
+    url = "https://github.com/GiggleLiu/hermiferro-rs/releases/download/v0.1.5/hermiferro-v0.1.5-x86_64-pc-windows-msvc.tar.gz"

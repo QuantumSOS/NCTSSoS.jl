@@ -7,8 +7,11 @@ using Test
     check_all_qualified_accesses_via_owners(NCTSSoS)
     check_no_self_qualified_accesses(NCTSSoS)
     check_all_qualified_accesses_are_public(NCTSSoS, ignore=(
-        # MathOptInterface enum values - correct API but not in names(MOI)
-        # These are TerminationStatusCode and ResultStatusCode enum instances.
+        # NCTSSoS.Hermiferro is a MathOptInterface optimizer implementation whose
+        # qualified API (`MOI.*`, `MOI.Utilities.*`) is intentionally not exported by MOI.
+        NCTSSoS.Hermiferro,
+
+        # MathOptInterface enum values and capability probes - correct API but not in names(MOI)
         :OPTIMAL,
         :ALMOST_OPTIMAL,
         :LOCALLY_SOLVED,
@@ -19,6 +22,10 @@ using Test
         :NEARLY_FEASIBLE_POINT,
         :INFEASIBLE,
         :INFEASIBLE_OR_UNBOUNDED,
+        :instantiate,
+        :supports_constraint,
+        :VectorOfVariables,
+        :HermitianPositiveSemidefiniteConeTriangle,
 
         # Clarabel exposes the optimizer constructor as `Clarabel.Optimizer`,
         # but ExplicitImports does not currently treat it as a public name.

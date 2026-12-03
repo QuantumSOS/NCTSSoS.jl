@@ -242,7 +242,7 @@ MOI.supports(::Optimizer, ::MOI.NumberOfThreads) = true
 MOI.supports(::Optimizer, a::MOI.RawOptimizerAttribute) = haskey(DEFAULTS, a.name)
 
 MOI.get(::Optimizer, ::MOI.SolverName) = "hermiferro (native IPM)"
-MOI.get(::Optimizer, ::MOI.SolverVersion) = "0.1.4 (Binary ABI v2 / JSON ABI 1)"
+MOI.get(::Optimizer, ::MOI.SolverVersion) = "0.1.5 (Binary ABI v2 / JSON ABI 1)"
 MOI.get(o::Optimizer, ::MOI.Silent) = o.silent
 MOI.set(o::Optimizer, ::MOI.Silent, v::Bool) = (o.silent = v; nothing)
 MOI.get(o::Optimizer, ::MOI.TimeLimitSec) = o.options["seconds"]
